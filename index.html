@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Route Mapping & Planning</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+    <style>
+        body {
+            margin: 0;
+            font-family: sans-serif;
+            background: #0b0f14;
+            color: #e8eef6;
+        }
+
+        .wrap {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 16px;
+            padding: 16px;
+        }
+
+        .card {
+            background: #0f1724;
+            border-radius: 14px;
+            padding: 16px;
+            min-width: 340px;
+            flex: 1 1 340px;
+        }
+
+        label {
+            font-size: 13px;
+            margin-bottom: 4px;
+            display: block;
+        }
+
+        select, input, button, textarea {
+            width: 100%;
+            margin-bottom: 12px;
+            padding: 10px;
+            border-radius: 10px;
+            border: 1px solid #222;
+            background: #0b1220;
+            color: #e8eef6;
+        }
+
+        button {
+            background: #2b6cff;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+            button.secondary {
+                background: #1b273a;
+            }
+
+        .map {
+            height: 55vh;
+            min-height: 320px;
+            border-radius: 14px;
+        }
+
+        .row {
+            display: flex;
+            gap: 10px;
+        }
+
+            .row > * {
+                flex: 1;
+            }
+
+        .checkbox-group, .checkbox-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+            .checkbox-row label {
+                display: flex;
+                align-items: center;
+                gap: 4px;
+                margin-bottom: 0;
+            }
+
+        .planning-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+            font-size: 13px;
+        }
+
+            .planning-table th, .planning-table td {
+                border: 1px solid #222;
+                padding: 4px 8px;
+            }
+
+            .planning-table th {
+                background: #1b273a;
+            }
+
+            .planning-table td {
+                background: #0b1220;
+            }
+
+        .status {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            margin-top: 6px;
+        }
+
+        .spinner {
+            width: 14px;
+            height: 14px;
+            border: 2px solid rgba(255,255,255,0.12);
+            border-top-color: #2b6cff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        @media (max-width: 900px) {
+            .wrap {
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="wrap">
+        <div class="card">
+            <h2>Route Planning</h2>
+            <label for="state">State</label>
+            <select id="state">
+                <option value="">-- Loading States... --</option>
+            </select>
+            <label for="city">City</label>
+            <select id="city" disabled>
+                <option value="">-- Select State First --</option>
+            </select>
+
+            <label for="hours">Total Planned Data-Collection Hours</label>
+            <input type="number" id="hours" min="1" max="24" value="2" />
+
+            <label>Preferred Speed-Limit Categories</label>
+            <div class="checkbox-group" id="speedCategories">
+                <label><input type="checkbox" value="3–18 mph" checked />3–18 mph</label>
+                <label><input type="checkbox" value="18–37 mph" checked />18–37 mph</label>
+                <label><input type="checkbox" value="37–55 mph" checked />37–55 mph</label>
+                <label><input type="checkbox" value="55–80 mph" />55–80 mph</label>
+                <label><input type="checkbox" value="80–155 mph" />80–155 mph</label>
+            </div>
+
+            <label>Road Type Preferences</label>
+            <div class="checkbox-group" id="roadTypes">
+                <label><input type="checkbox" value="City" checked />City</label>
+                <label><input type="checkbox" value="Country" />Country</label>
+                <label><input type="checkbox" value="Highway" checked />Highway</label>
+                <label><input type="checkbox" value="Construction" />Construction</label>
+                <label><input type="checkbox" value="Tunnel" />Tunnel</label>
+            </div>
+
+            <label>Traffic Preference</label>
+            <select id="trafficPref">
+                <option value="any">Any</option>
+                <option value="light">Light Traffic</option>
+                <option value="heavy">Heavy Traffic</option>
+            </select>
+
+            <label>Weather Condition</label>
+            <select id="weatherPref">
+                <option value="any">Any</option>
+                <option value="Sunny">Sunny</option>
+                <option value="Low Sun">Low Sun</option>
+                <option value="Cloudy">Cloudy</option>
+                <option value="Rain">Rain</option>
+                <option value="Fog">Fog</option>
+                <option value="Snow">Snow</option>
+            </select>
+
+            <label>Planned Start Time (manual entry)</label>
+            <input type="text" id="startTime" placeholder="e.g. 08:00 AM" />
+
+            <label>Planned Date (manual entry)</label>
+            <input type="text" id="startDate" placeholder="e.g. 2026-01-27" />
+
+            <button id="planBtn" type="button">Generate Route Plan</button>
+            <div id="planStatus" class="status"></div>
+        </div>
+        <div class="card">
+            <h2>Route Map & Planning Table</h2>
+            <div id="map" class="map"></div>
+            <div style="display:flex; gap:8px; align-items:center; margin-top:8px;">
+                <button id="downloadCsvBtn" class="secondary" disabled>Download CSV</button>
+                <span style="font-size:12px; opacity:0.8;">(Download planning table as CSV)</span>
+            </div>
+            <table class="planning-table" id="planningTable"></table>
+        </div>
+    </div>
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <script>
+        let usStatesCitiesData = {};
+        let lastPlanningTable = [];
+
+        // Load usStatesCities.json file
+        async function loadCitiesData() {
+            try {
+                console.log('Loading usStatesCities.json...');
+                const response = await fetch('usStatesCities.json');
+
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+
+                const citiesArray = await response.json();
+                console.log('Loaded cities data:', citiesArray.length, 'entries');
+
+                // Group cities by state
+                citiesArray.forEach(cityObj => {
+                    const stateId = cityObj.state_id;
+                    const stateName = cityObj.state_name;
+                    const cityName = cityObj.city;
+
+                    if (!stateId || !stateName || !cityName) return;
+
+                    if (!usStatesCitiesData[stateId]) {
+                        usStatesCitiesData[stateId] = {
+                            name: stateName,
+                            cities: new Set() // Use Set to avoid duplicates
+                        };
+                    }
+
+                    usStatesCitiesData[stateId].cities.add(cityName);
+                });
+
+                // Convert Sets to sorted arrays
+                Object.keys(usStatesCitiesData).forEach(stateId => {
+                    usStatesCitiesData[stateId].cities = Array.from(usStatesCitiesData[stateId].cities).sort();
+                });
+
+                console.log('Processed states:', Object.keys(usStatesCitiesData).length);
+                populateStateDropdown();
+
+            } catch (error) {
+                console.error('Error loading cities data:', error);
+                document.getElementById('planStatus').innerHTML =
+                    '<span style="color: #ff4444;">Error loading cities data. Check console for details.</span>';
+                document.getElementById('state').innerHTML =
+                    '<option value="">-- Error Loading States --</option>';
+            }
+        }
+
+        // Populate state dropdown
+        function populateStateDropdown() {
+            const stateSelect = document.getElementById('state');
+
+            // Get all states and sort by state name
+            const statesArray = Object.keys(usStatesCitiesData).map(id => ({
+                id: id,
+                name: usStatesCitiesData[id].name
+            })).sort((a, b) => a.name.localeCompare(b.name));
+
+            console.log('Populating dropdown with', statesArray.length, 'states');
+
+            stateSelect.innerHTML = '<option value="">-- Select State --</option>' +
+                statesArray.map(state =>
+                    `<option value="${state.id}">${state.name} (${state.id})</option>`
+                ).join('');
+
+            document.getElementById('planStatus').textContent =
+                `Loaded ${statesArray.length} states successfully.`;
+        }
+
+        // Handle state selection change
+        document.getElementById('state').addEventListener('change', function () {
+            const stateId = this.value;
+            const citySelect = document.getElementById('city');
+
+            console.log('State selected:', stateId);
+
+            if (!stateId) {
+                citySelect.innerHTML = '<option value="">-- Select State First --</option>';
+                citySelect.disabled = true;
+                return;
+            }
+
+            const cities = usStatesCitiesData[stateId]?.cities || [];
+            console.log('Cities for', stateId, ':', cities.length);
+
+            citySelect.innerHTML = '<option value="">-- Select City --</option>' +
+                cities.map(city => `<option value="${city}">${city}</option>`).join('');
+
+            citySelect.disabled = false;
+        });
+
+        // Initialize - Load cities data on page load
+        loadCitiesData();
+
+        // Map logic
+        var map = L.map('map').setView([39.8283, -98.5795], 4);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors'
+        }).addTo(map);
+
+        // Planning Table Structure
+        const planningCategories = [
+            { category: "Weather", conditions: ["Sunny", "Low Sun", "Cloudy", "Rain", "Fog", "Snow"] },
+            { category: "Road Type", conditions: ["City", "Country", "Highway", "Construction", "Tunnel"] },
+            { category: "Lighting", conditions: ["Day", "Dawn", "Lit Night", "Dark Night"] },
+            { category: "Traffic", conditions: ["Flow", "Jam"] },
+            { category: "Speed", conditions: ["3–18 mph", "18–37 mph", "37–55 mph", "55–80 mph", "80–155 mph"] }
+        ];
+
+        // Generate planning table skeleton
+        function renderPlanningTable(data) {
+            lastPlanningTable = Array.isArray(data) ? data : [];
+            const downloadBtn = document.getElementById('downloadCsvBtn');
+            downloadBtn.disabled = lastPlanningTable.length === 0;
+
+            let html = `<tr><th>Category</th><th>Condition</th><th>Planned Min</th><th>Achieved Min</th><th>Remaining Min</th></tr>`;
+            planningCategories.forEach(cat => {
+                cat.conditions.forEach(cond => {
+                    const row = data?.find(r => r.category === cat.category && r.condition === cond) || {};
+                    html += `<tr>
+                                <td>${cat.category}</td>
+                                <td>${cond}</td>
+                                <td>${row.planned ?? ""}</td>
+                                <td>${row.achieved ?? ""}</td>
+                                <td>${row.remaining ?? ""}</td>
+                            </tr>`;
+                });
+            });
+            html += `<tr><td><b>TOTAL</b></td><td>—</td>
+                        <td>${data?.find(r => r.category === "TOTAL")?.planned ?? ""}</td>
+                        <td>${data?.find(r => r.category === "TOTAL")?.achieved ?? ""}</td>
+                        <td>${data?.find(r => r.category === "TOTAL")?.remaining ?? ""}</td>
+                    </tr>`;
+            document.getElementById('planningTable').innerHTML = html;
+        }
+        renderPlanningTable(); // initial empty
+
+        // CSV export
+        function planningTableToCSV(rows) {
+            if (!Array.isArray(rows) || rows.length === 0) return '';
+            const header = ['Category','Condition','Planned Min','Achieved Min','Remaining Min'];
+            const lines = [header.join(',')];
+            rows.forEach(r => {
+                if (r.category === 'TOTAL') return; // append total last if desired separately
+                lines.push([
+                    `"${(r.category||'').replace(/"/g,'""')}"`,
+                    `"${(r.condition||'').replace(/"/g,'""')}"`,
+                    r.planned ?? '',
+                    r.achieved ?? '',
+                    r.remaining ?? ''
+                ].join(','));
+            });
+            // append TOTAL row
+            const total = rows.find(r => r.category === 'TOTAL');
+            if (total) {
+                lines.push([
+                    `"TOTAL"`,
+                    '""',
+                    total.planned ?? '',
+                    total.achieved ?? '',
+                    total.remaining ?? ''
+                ].join(','));
+            }
+            return lines.join('\n');
+        }
+
+        document.getElementById('downloadCsvBtn').addEventListener('click', function () {
+            const csv = planningTableToCSV(lastPlanningTable);
+            if (!csv) return;
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'planning_table.csv';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+        });
+
+        // UI helpers
+        function setStatus(message, busy = false, isError = false) {
+            const el = document.getElementById('planStatus');
+            el.innerHTML = '';
+            if (busy) {
+                const s = document.createElement('span');
+                s.className = 'spinner';
+                el.appendChild(s);
+            }
+            const t = document.createElement('span');
+            t.style.color = isError ? '#ff8888' : '';
+            t.textContent = message;
+            el.appendChild(t);
+        }
+
+        // Plan button logic (improved UX)
+        document.getElementById('planBtn').onclick = async function () {
+            const btn = this;
+            const stateSelect = document.getElementById('state');
+            const state = stateSelect.value;
+            const city = document.getElementById('city').value;
+            const hours = parseFloat(document.getElementById('hours').value);
+            const startTime = document.getElementById('startTime').value;
+            const startDate = document.getElementById('startDate').value;
+
+            if (!state || !city || !hours || !startTime || !startDate) {
+                setStatus('Please fill all required fields (state, city, hours, start time and date).', false, true);
+                return;
+            }
+
+            btn.disabled = true;
+            setStatus('Generating route plan...', true);
+
+            try {
+                const resp = await fetch('/api/route-plan', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ state, city, hours, startTime, startDate })
+                });
+
+                if (!resp.ok) {
+                    const txt = await resp.text().catch(() => null);
+                    console.error('Server returned error:', resp.status, txt);
+                    setStatus('Failed to generate plan. See console.', false, true);
+                    btn.disabled = false;
+                    return;
+                }
+
+                const data = await resp.json();
+
+                // Show route on map
+                if (data.route && data.route.length > 0) {
+                    map.eachLayer(l => { if (l instanceof L.Marker || l instanceof L.Polyline) map.removeLayer(l); });
+                    const latlngs = data.route.map(pt => [pt.lat, pt.lng]);
+                    latlngs.forEach((ll, i) => L.marker(ll).addTo(map).bindPopup(`Point ${i + 1}`));
+                    if (latlngs.length > 1) L.polyline(latlngs, { color: 'blue', weight: 4 }).addTo(map);
+                    map.setView(latlngs[0], 12);
+                }
+
+                // Show planning table
+                renderPlanningTable(data.planningTable || []);
+                setStatus('Plan generated.');
+            } catch (error) {
+                console.error('Error generating plan:', error);
+                setStatus('Error generating plan. See console.', false, true);
+            } finally {
+                btn.disabled = false;
+            }
+        };
+    </script>
+</body>
+</html>

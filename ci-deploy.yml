@@ -1,0 +1,67 @@
+name: CI and Deploy
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ROUTING_PROVIDER: ors
+      ORS_API_KEY: ${{ secrets.ORS_API_KEY }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run JSON fix (safe)
+        run: npm run fix-json
+
+      - name: Start server in background
+        run: |
+          nohup npm start &>/tmp/server.log &
+          sleep 2
+
+      - name: CI smoke test - call /api/route-plan (uses ORS if ORS_API_KEY exists)
+        run: |
+          set -e
+          echo "POST /api/route-plan smoke test"
+          curl -sS -X POST http://localhost:3000/api/route-plan \
+            -H "Content-Type: application/json" \
+            -d '{"state":"IL","city":"Chicago","hours":1}' | jq -C '.'
+          tail -n 200 /tmp/server.log || true
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    if: secrets.AZURE_WEBAPP_PUBLISH_PROFILE != ''
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run JSON fix (safe)
+        run: npm run fix-json
+
+      - name: Deploy to Azure Web App (requires secret AZURE_WEBAPP_PUBLISH_PROFILE)
+        uses: azure/webapps-deploy@v2
+        with:
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: .
